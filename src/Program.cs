@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("Kraypad")]
 [assembly: System.Reflection.AssemblyCompany("Roverskiy")]
 [assembly: System.Reflection.AssemblyCopyright("by Roverskiy, сделано вместе с Claude")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 namespace Kraypad
 {
@@ -230,6 +230,7 @@ namespace Kraypad
 
         public bool IsAssigned(Zone z) { return cfg.Map[z] != Act.None; }
         public void HoldCursor(bool hold, bool gesture) { guard.Hold(hold, gesture); }
+        public void ShieldScroll() { guard.Shield(); }
         public void SuppressTapClick(bool on) { guard.SuppressClick(on); }
 
         public void EdgeBegin(Zone e)

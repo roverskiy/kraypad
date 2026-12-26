@@ -7,10 +7,11 @@ class Host : IGestureHost
 {
     public string Log = "";
     public double Sum;
-    public bool Hold, Suppress;
+    public bool Hold, Suppress, Shield;
     public Zone Off = Zone.None;
     public bool IsAssigned(Zone z) { return z != Off; }
-    public void HoldCursor(bool h, bool gesture) { Hold = h; }
+    public void HoldCursor(bool h, bool gesture) { Hold = h; if (!h && !gesture) Shield = false; }
+    public void ShieldScroll() { Shield = true; }
     public void SuppressTapClick(bool on) { Suppress = on; }
     public void EdgeBegin(Zone e) { Log += "begin:" + e + " "; }
     public void EdgeMove(Zone e, double mm) { Sum += mm; }
@@ -74,6 +75,16 @@ static class Tests
         Check("первые кадры неуверенные", h.Log == "begin:Right end:Right ");
         New(); var rest = C(2, 40, 55); rest.Confident = false; for (int i = 0; i <= 30; i++) F(false, C(1, 97, 50 - i), rest); Up();
         Check("ладонь лежит на тачпаде", h.Log == "begin:Right end:Right ");
+
+        // Правый щелчок в углу: окошко под курсором не должно появляться, пока палец не поехал
+        New(); for (int i = 0; i < 20; i++) F(false, C(1, 90, 56)); Check("палец лежит в углу: окошка нет", h.Hold && !h.Shield);
+        F(true, C(1, 90, 56)); Check("нажатие в углу: окошка нет", !h.Hold && !h.Shield && !h.Suppress);
+        New(); F(false, C(1, 60, 56)); F(false, C(1, 60.5, 56.5)); F(false, C(1, 59.6, 55.7)); Check("палец дрожит у нижнего края: окошка нет", !h.Shield);
+        New(); F(false, C(1, 97, 50)); F(false, C(1, 97, 48.8)); Check("палец поехал: окошко есть", h.Shield);
+        New(); Swipe(97, 50, 97, 20); F(true, C(1, 97, 20)); Check("нажатие посреди свайпа убирает окошко", !h.Hold && !h.Shield);
+        New(); Swipe(97, 50, 97, 20); Up(); Check("после свайпа окошко гасит инерцию", !h.Hold && h.Shield);
+        New(); Swipe(97, 50, 97, 30); g.Pause(); Check("пауза убирает окошко", !h.Shield); F(false, C(1, 97, 29)); Check("после паузы окошко возвращается", h.Shield);
+        New(); Tap(95, 55); F(false, C(1, 95, 55)); F(true, C(1, 95, 55)); Check("нажатие сразу после тапа не глотается", !h.Suppress && !h.Shield);
 
         PadInfo real = new TouchpadReader().Detect();
         Console.WriteLine(real == null ? "Тачпад: не найден"

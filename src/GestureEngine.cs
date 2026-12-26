@@ -10,6 +10,8 @@ namespace Kraypad
         bool IsAssigned(Zone z);
         /// <param name="gesture">При отпускании: был распознанный жест.</param>
         void HoldCursor(bool hold, bool gesture);
+        /// <summary>Палец поехал: пора прятать страницу под курсором от прокрутки.</summary>
+        void ShieldScroll();
         void SuppressTapClick(bool on);
         void EdgeBegin(Zone edge);
         /// <summary>Сдвиг вдоль края с прошлого кадра, мм. Вверх и вправо: плюс.</summary>
@@ -27,6 +29,7 @@ namespace Kraypad
         const double StartMm = 3;       // столько надо провести вдоль края, чтобы жест начался
         const double AwayMm = 2;        // сдвиг в другую сторону возвращает обычный курсор
         const double TapMoveMm = 1.8;
+        const double ShieldMm = 1;      // до этого сдвига палец, скорее всего, просто нажимает кнопку
         const long TapMs = 250, DoubleTapGapMs = 350;
         const long PalmMs = 120;        // столько ждём, что тачпад признает касание пальцем
         const double NearMm = 8;        // промах мимо зоны не дальше этого попадает в подсказку
@@ -40,7 +43,7 @@ namespace Kraypad
         long startT, lastTapT;
         int id;
         Zone lastTapCorner;
-        bool paused;
+        bool paused, shielded;
         long weakT = -1;
 
         /// <summary>Чем закончилось последнее касание у края. Показывается в настройках.</summary>
@@ -86,10 +89,10 @@ namespace Kraypad
                 if (fingers > 1 || button || !Begin(pad, c, t)) Cancel();
                 return;
             }
-            if (button) { Note = "Отменено: нажата кнопка тачпада."; Cancel(); return; }
+            if (button) { Note = "Отменено: нажата кнопка тачпада."; Cancel(true); return; }
             if (fingers > 1 || !found) { Note = "Отменено: на тачпаде второй палец."; Cancel(); return; }
 
-            if (paused) { paused = false; lastX = c.X; lastY = c.Y; host.HoldCursor(true, false); }
+            if (paused) { paused = false; lastX = c.X; lastY = c.Y; host.HoldCursor(true, false); shielded = false; if (state == State.Active) Shield(); }
             if (state == State.Pending) Decide(pad, c);
             else Move(c);
         }
@@ -116,7 +119,7 @@ namespace Kraypad
                     Note = string.Format("Мимо зоны: палец в {0:0.0} мм от края, а ширина края {1:0} мм.", near, EdgeMm);
                 return false;
             }
-            paused = false;
+            paused = shielded = false;
             state = State.Pending;
             id = c.Id;
             startX = c.X; startY = c.Y; startT = t; maxDist = 0;
@@ -129,6 +132,7 @@ namespace Kraypad
             double dx = c.X - startX, dy = c.Y - startY;
             double ax = Math.Abs(dx), ay = Math.Abs(dy), dist = Math.Sqrt(dx * dx + dy * dy);
             maxDist = Math.Max(maxDist, dist);
+            if (dist >= ShieldMm) Shield();
             if (dist < AwayMm) return;
 
             Zone side = SideAt(pad, startX, true), flat = SideAt(pad, startY, false), z = Zone.None;
@@ -151,6 +155,13 @@ namespace Kraypad
             lastX = c.X; lastY = c.Y;
             lastTapCorner = Zone.None;
             host.EdgeBegin(edge);
+        }
+
+        void Shield()
+        {
+            if (shielded) return;
+            shielded = true;
+            host.ShieldScroll();
         }
 
         void Move(Contact c)
@@ -187,14 +198,15 @@ namespace Kraypad
             }
         }
 
-        void Cancel()
+        /// <param name="pressed">Нажата кнопка: щелчок должен дойти, инерцию прокрутки не гасим.</param>
+        void Cancel(bool pressed = false)
         {
             State was = state;
             state = State.Ignored; // до отрыва всех пальцев
             lastTapCorner = Zone.None;
             if (was == State.Active) host.EdgeEnd(edge);
             host.SuppressTapClick(false);
-            if (was == State.Pending || was == State.Active) host.HoldCursor(false, was == State.Active);
+            if (was == State.Pending || was == State.Active) host.HoldCursor(false, was == State.Active && !pressed);
         }
 
         Zone SideAt(PadInfo pad, double v, bool horizontal)

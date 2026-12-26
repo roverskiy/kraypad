@@ -56,7 +56,7 @@ namespace Kraypad
         readonly HookProc proc; // ссылка, чтобы сборщик мусора не удалил обработчик
         readonly Action drain;
         IntPtr hook;
-        bool hold, clipped, leftDown, rightDown;
+        bool hold, clipped, leftDown;
         readonly ScrollShield shield = new ScrollShield();
         int suppressFrom, releasedAt;
         bool suppress;
@@ -78,11 +78,11 @@ namespace Kraypad
             releasedAt = Environment.TickCount;
             if (on)
             {
+                shield.Hide(); // осталось от прошлого жеста
                 Install();
                 POINT p;
                 if (GetCursorPos(out p) && GetClipCursor(out oldClip))
                 {
-                    shield.Show(p.X, p.Y);
                     var r = new RECT { L = p.X, T = p.Y, R = p.X + 1, B = p.Y + 1 };
                     clipped = ClipCursor(ref r);
                 }
@@ -92,6 +92,16 @@ namespace Kraypad
                 clipped = false;
                 ClipCursor(ref oldClip);
             }
+        }
+
+        /// <summary>
+        /// Ставит окошко под курсор. Только когда палец уже поехал: если сделать это при касании,
+        /// значки у часов не замечают правый щелчок, потому что курсор на миг был не на них.
+        /// </summary>
+        public void Shield()
+        {
+            POINT p;
+            if (hold && !shield.Visible && GetCursorPos(out p)) shield.Show(p.X, p.Y);
         }
 
         public void SuppressClick(bool on)
@@ -110,14 +120,14 @@ namespace Kraypad
             if (shield.Visible && unchecked(Environment.TickCount - releasedAt) < InertiaMs) return;
             shield.Hide();
             // Щелчок уже проглочен, но отпускание не пришло: ждём его не дольше двух секунд.
-            if ((leftDown || rightDown) && unchecked(Environment.TickCount - suppressFrom) < 2000) return;
+            if (leftDown && unchecked(Environment.TickCount - suppressFrom) < 2000) return;
             Release();
         }
 
         public void Release()
         {
             Hold(false, false);
-            suppress = leftDown = rightDown = false;
+            suppress = leftDown = false;
             if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
             hook = IntPtr.Zero;
         }
@@ -141,9 +151,8 @@ namespace Kraypad
                     case 0x20A:
                     case 0x20E: eat = hold || shield.Visible; break; // прокрутка
                     case 0x201: eat = leftDown = Suppressing; break;
-                    case 0x204: eat = rightDown = Suppressing; break;
+                    // Правый щелчок не трогаем: тап одним пальцем его не даёт, значит, нажали нарочно.
                     case 0x202: eat = leftDown; leftDown = false; break;
-                    case 0x205: eat = rightDown; rightDown = false; break;
                 }
                 if (eat) return (IntPtr)1;
             }
